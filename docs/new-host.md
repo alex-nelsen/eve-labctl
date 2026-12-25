@@ -4,7 +4,7 @@ Do this once per machine. The machine must reach the EVE host over HTTPS and its
 
 ## 1. Install
 
-Python 3.12 or later.
+Python 3.12 or later, on Linux or macOS. On macOS, Ubuntu nodes also need Homebrew's `openssl@3` first in `PATH`, because Apple's can't make the password hash.
 
 ```bash
 git clone https://github.com/alex-nelsen/eve-labctl.git && cd eve-labctl
