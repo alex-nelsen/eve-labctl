@@ -1,0 +1,82 @@
+! =====================================================================
+! {{ name }} - ISP provider edge (AS{{ asn }}), rendered by labctl (role isp-pe)
+!
+!   {{ customer_iface }} -> {{ customer_name }}  handoff {{ handoff }}: ISP {{ isp_ip }}, customer {{ customer_ip }}
+{% if upstream_net %}
+!   {{ upstream_iface }} -> {{ upstream_name }}  {{ upstream_net }}: core {{ core_ip }}, ISP {{ isp_up_ip }}
+{% endif %}
+!
+! The customer gets a default plus everything this ISP knows.
+{% if accept %}
+! Accepted from the customer: {{ accept | join(", ") }} only ({{ plist }}).
+{% else %}
+! Accepted from the customer: anything, up to 10 prefixes (no prefix-list).
+{% endif %}
+! =====================================================================
+hostname {{ name }}
+no ip domain-lookup
+ip cef
+!
+{% if loopback %}
+interface Loopback0
+ ip address {{ loopback }} 255.255.255.255
+!
+{% endif %}
+{% if upstream_net %}
+interface {{ upstream_iface | long_if }}
+ description to {{ upstream_name }}
+ ip address {{ isp_up_ip }} {{ upstream_net.netmask }}
+ no shutdown
+!
+{% endif %}
+interface {{ customer_iface | long_if }}
+ description CUST {{ customer_name }} {{ handoff }}
+ ip address {{ isp_ip }} {{ handoff.netmask }}
+{% if bfd %}
+ bfd interval 300 min_rx 300 multiplier 3
+{% endif %}
+ no shutdown
+!
+{% for p in accept %}
+ip prefix-list {{ plist }} seq {{ loop.index * 5 }} permit {{ p }}
+{% endfor %}
+{% for p in originate %}
+ip route {{ p.network_address }} {{ p.netmask }} Null0 name {{ name }}-AGG{{ loop.index }}
+{% endfor %}
+!
+router bgp {{ asn }}
+ bgp router-id {{ router_id }}
+ bgp log-neighbor-changes
+{% if loopback %}
+ network {{ loopback }} mask 255.255.255.255
+{% endif %}
+{% for p in advertise %}
+ network {{ p.network_address }} mask {{ p.netmask }}
+{% endfor %}
+{% if upstream_net %}
+ neighbor {{ core_ip }} remote-as {{ upstream_asn }}
+ neighbor {{ core_ip }} description {{ upstream_name }}
+ neighbor {{ core_ip }} advertisement-interval 0
+{% endif %}
+ neighbor {{ customer_ip }} remote-as {{ peer_asn }}
+ neighbor {{ customer_ip }} description {{ customer_name }}
+{% if bfd %}
+ neighbor {{ customer_ip }} fall-over bfd
+{% endif %}
+ neighbor {{ customer_ip }} advertisement-interval 0
+ neighbor {{ customer_ip }} soft-reconfiguration inbound
+ neighbor {{ customer_ip }} default-originate
+{% if accept %}
+ neighbor {{ customer_ip }} prefix-list {{ plist }} in
+{% endif %}
+ neighbor {{ customer_ip }} maximum-prefix 10
+!
+{% if ntp %}
+ntp server {{ ntp }}
+!
+{% endif %}
+line con 0
+ logging synchronous
+ exec-timeout 0 0
+!
+end

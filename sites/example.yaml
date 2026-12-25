@@ -1,0 +1,58 @@
+# Example site file: everything labctl needs to know about one EVE-NG host.
+# Copy it to ~/.config/labctl/site.yaml (or anywhere, and set LABCTL_SITE), edit it,
+# then run `labctl doctor`. Relative paths are taken from this file's folder.
+#
+# Put no passwords here. The EVE login comes from the environment:
+#   LABCTL_EVE_URL, LABCTL_EVE_USER, LABCTL_EVE_PASSWORD (or LABCTL_EVE_PASSWORD_FILE)
+# url, user and password_file (a path, not a password) may be set below instead.
+
+eve:
+  url: https://192.0.2.10
+  # user: labuser
+  # password_file: ~/.config/labctl/eve.pw
+  folder: /Team Labs/NetLab        # the ONLY EVE folder labctl may touch; it must exist
+  test_lab: labctl-test            # default lab when none is given
+
+# Where labctl records what it built (one file per lab). It only ever changes nodes
+# listed here, so keep it if you move machines. Default: ~/.config/labctl/state
+# state_dir: ./state
+
+# Image names as EVE lists them. `labctl doctor` shows what is installed.
+images:
+  iol-router: i86bi_LinuxL3-AdvEnterpriseK9-M2_157_3_May_2018.bin
+  iol-switch: i86bi_LinuxL2-AdvEnterpriseK9-M_152_May_2018.bin
+  ubuntu: linux-ubuntu-24.04-cloud  # a cloud image; see docs/new-host.md
+  fortigate: fortinet-FGT-7.6.7
+
+# Physical uplinks put lab traffic on real switches. Leave these empty to refuse them all.
+guardrails:
+  uplink_pnets: [pnet4]            # EVE cloud interfaces labctl may use
+  uplink_vlans: [713, 714]         # the only VLANs allowed on them
+  forbidden_vlans: [999]           # never used, on any network
+
+# FortiGate admin password, set at first login: LABCTL_FGT_PASSWORD, or a file.
+fortigate:
+  admin_password_file: ~/.config/labctl/fgt.pw
+
+# SSH account on the EVE host, only needed for Ubuntu nodes (docs/new-host.md).
+host_ssh:
+  user: labctl
+  key: ~/.config/labctl/eve_host_ed25519
+
+default_peer_asn: 64511            # customer AS for an isp-pe router
+
+# Out-of-band management for FortiGates with `mgmt: auto`. Delete the section if you have none.
+mgmt:
+  network: MGMT-714                # smart bridge labctl creates in the lab
+  uplink: pnet4                    # must be in guardrails.uplink_pnets
+  vlan: 714                        # must be in guardrails.uplink_vlans
+  subnet: 192.0.2.0/24
+  gateway: 192.0.2.1
+  vrf: 99                          # 0 = no separate VRF, and no management default route
+  iface: port7
+  pool: [192.0.2.201-192.0.2.254, 192.0.2.60-192.0.2.99]   # tried in this order
+  reserved: [192.0.2.10, 192.0.2.40-192.0.2.52, 192.0.2.211-192.0.2.214]   # never used
+  excluded:
+    - ranges: 192.0.2.100-192.0.2.200
+      why: in the DHCP server's range
+  probe: true                      # ping/TCP-check an address first; false if this machine can't reach the subnet

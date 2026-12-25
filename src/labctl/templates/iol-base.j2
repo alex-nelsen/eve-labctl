@@ -1,0 +1,8 @@
+! {{ name }} - base config from labctl (kind {{ kind }}): name, no DNS lookups, a quiet console
+hostname {{ name }}
+no ip domain-lookup
+line con 0
+ logging synchronous
+ exec-timeout 0 0
+!
+end

@@ -1,0 +1,21 @@
+# Site files hold internal addresses: keep them in ~/.config/labctl or a private repo
+/sites/*
+!/sites/example.yaml
+/state/
+
+# Secrets, licences and images never belong here
+*.pw
+*.pem
+*.key
+*.lic
+*.iso
+*.qcow2
+*_ed25519*
+.env
+secrets.env
+
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+.claude/settings.local.json

@@ -1,0 +1,65 @@
+# The plain-language request "two FortiGates, two IOL routers, a switch and two
+# Linux boxes", as a scenario. labctl scenario plan|apply|destroy scenarios/demo.yaml
+#
+#   ISP1 (isp-pe, AS64499) e0/1 --- port1 FGT01 (AS64511) port2 --- e0/0 SW1 e0/1 --- eth0 U1
+#                                         port7 -> the site's management network
+#   FGT02 port2 --+
+#   R2 e0/0 ------+-- LAN2 (smart bridge), VLAN 20 --- eth0 U2
+#   FGT02 port7 -> the same
+#
+# Addresses are documentation/test ranges; ISP1's handoff is a /29
+# (ISP = first host, customer = second).
+lab: labctl-demo
+description: labctl scenario demo (two FortiGates, two IOL routers, a switch, two Ubuntu)
+
+networks:
+  LAN2: {smart: true}
+
+nodes:
+  ISP1:
+    role: isp-pe
+    isp: {asn: 64499, peer_asn: 64511, handoff: 198.18.64.8/29}
+  FGT01:
+    kind: fortigate
+    interfaces: {port1: 198.18.64.10/29, port2: 10.1.10.1/24}
+    mgmt: auto
+    config: |
+      config router bgp
+      set as 64511
+      set router-id 198.18.64.10
+      config neighbor
+      edit "198.18.64.9"
+      set remote-as 64499
+      next
+      end
+      end
+  FGT02:
+    kind: fortigate
+    interfaces: {port2: 10.2.20.1/24}
+    mgmt: auto
+  R2:
+    kind: iol-router
+    interfaces: {e0/0: 10.2.20.2/24}
+    gw: 10.2.20.1
+  SW1:
+    kind: iol-switch
+    config: |
+      interface range Ethernet0/0 - 1
+       switchport mode access
+       no shutdown
+  U1:
+    kind: ubuntu
+    interfaces: {eth0: 10.1.10.10/24}
+    gw: 10.1.10.1
+  U2:
+    kind: ubuntu
+    interfaces: {eth0: 10.2.20.10/24}
+    gw: 10.2.20.1
+
+links:
+  - FGT01:port1 ISP1:e0/1
+  - FGT01:port2 SW1:e0/0
+  - U1:eth0 SW1:e0/1
+  - FGT02:port2 @LAN2:20
+  - R2:e0/0 @LAN2:20
+  - U2:eth0 @LAN2:20
