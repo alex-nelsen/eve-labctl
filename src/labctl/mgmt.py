@@ -15,8 +15,9 @@ machine labctl runs on), so an address is taken only if all of these hold:
    TCP 22/443 get no answer of any kind, and at least one TCP attempt comes back
    "host unreachable", which the gateway sends when nothing answers its ARP
    request. A host that drops everything only ever times out, so timeouts alone
-   don't count as free. Turn the probe off (probe: false) on a machine that
-   can't route to the management subnet.
+   don't count as free. macOS reports that error too late and under another name,
+   so there the gateway's answer is read from ping's output instead. Turn the
+   probe off (probe: false) on a machine that can't route to the management subnet.
 
 What this can't see: a statically addressed host that is switched off now and
 comes back later. Nothing here sends traffic to a lab node.
@@ -25,6 +26,7 @@ import errno
 import ipaddress
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -57,12 +59,22 @@ def _save(data: dict, path: Path) -> None:
                                    sort_keys=False))
 
 
+def _ping(ip: str) -> tuple[bool, bool]:
+    """(answered, unreachable). unreachable: the gateway said nobody is there (only read on macOS)."""
+    if sys.platform != "darwin":
+        return subprocess.run(["ping", "-c", "1", "-W", "1", ip], capture_output=True).returncode == 0, False
+    # -W is in milliseconds here. -o stops at the first reply. The gateway needs about 3 s to give up
+    # on its ARP request, so one ping would end before its answer arrives.
+    p = subprocess.run(["ping", "-o", "-c", "5", "-W", "1000", ip], capture_output=True, text=True)
+    return p.returncode == 0, "Destination Host Unreachable" in p.stdout
+
+
 def probe(ip: ipaddress.IPv4Address, timeout: float = 3.0) -> tuple[bool, str]:
     """(in_use, why). A ping and TCP 22/443 from this machine; see the module docstring."""
     ip = str(ip)
-    if subprocess.run(["ping", "-c", "1", "-W", "1", ip], capture_output=True).returncode == 0:
+    answered, unreachable = _ping(ip)
+    if answered:
         return True, "answers ping"
-    unreachable = False
     for port in (22, 443):
         s = socket.socket()
         s.settimeout(timeout)
@@ -77,6 +89,8 @@ def probe(ip: ipaddress.IPv4Address, timeout: float = 3.0) -> tuple[bool, str]:
             if err.errno == errno.EHOSTUNREACH:
                 unreachable = True
                 continue
+            if err.errno == errno.ENETUNREACH and unreachable:
+                continue                     # macOS's name for it, and ping already saw the gateway's answer
             return True, f"TCP {port}: {errno.errorcode.get(err.errno, err)} (treated as in use)"
         finally:
             s.close()
